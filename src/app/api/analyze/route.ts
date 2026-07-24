@@ -114,82 +114,97 @@ export async function POST(req: Request) {
       });
     }
 
-    // Write to Supabase Database
-    let user = await db.user.findUnique({
-      where: { patientId },
-    });
+    // Write to Supabase Database (with offline connection fallback)
+    let finalReportId = `rep_${Math.random().toString(36).substring(2, 9)}`;
+    let finalReportCreatedAt = new Date();
+    let finalPatientName = patientName || 'Patient';
+    let dbSuccess = false;
 
-    if (!user) {
-      // Find default or placeholder user
-      user = await db.user.findFirst({
-        where: { email: 'alex.morgan@medivault.io' },
+    try {
+      let user = await db.user.findUnique({
+        where: { patientId },
       });
 
       if (!user) {
-        user = await db.user.create({
-          data: {
-            name: patientName,
-            email: `patient_${Date.now()}@medivault.io`,
-            role: 'PATIENT',
-            patientId: patientId,
-          },
+        // Find default or placeholder user
+        user = await db.user.findFirst({
+          where: { email: 'alex.morgan@medivault.io' },
         });
-      } else {
-        patientId = user.patientId || patientId;
-      }
-    }
 
-    // Create Report, HealthMetrics, and Recommendations in database
-    const report = await db.report.create({
-      data: {
-        patientId: user.patientId!,
-        originalFileName: fileName,
-        rawSummary: aiResult.summary,
-        status: 'COMPLETED',
-        reportTitle: fileName.replace(/\.[^/.]+$/, '').replace(/_/g, ' '),
-        reportCategory: 'Lab Report',
-        labName: 'Quest Diagnostics Clinical Lab',
-        healthMetrics: {
-          create: aiResult.metrics.map((m) => ({
-            patientId: user.patientId!,
-            metricName: m.name,
-            value: m.value,
-            unit: m.unit,
-            status: m.status === 'HIGH' || m.status === 'ALERT' ? 'ALERT' : m.status === 'LOW' || m.status === 'ATTENTION' ? 'ATTENTION' : 'NORMAL',
-            referenceRange: m.referenceRange,
-            explanation: m.explanation || '',
-          })),
-        },
-        recommendations: {
-          create: aiResult.recommendations.map((r) => {
-            if (typeof r === 'object' && r !== null) {
+        if (!user) {
+          user = await db.user.create({
+            data: {
+              name: patientName,
+              email: `patient_${Date.now()}@medivault.io`,
+              role: 'PATIENT',
+              patientId: patientId,
+            },
+          });
+        } else {
+          patientId = user.patientId || patientId;
+        }
+      }
+      
+      finalPatientName = user.name;
+
+      // Create Report, HealthMetrics, and Recommendations in database
+      const report = await db.report.create({
+        data: {
+          patientId: user.patientId!,
+          originalFileName: fileName,
+          rawSummary: aiResult.summary,
+          status: 'COMPLETED',
+          reportTitle: fileName.replace(/\.[^/.]+$/, '').replace(/_/g, ' '),
+          reportCategory: 'Lab Report',
+          labName: 'Quest Diagnostics Clinical Lab',
+          healthMetrics: {
+            create: aiResult.metrics.map((m) => ({
+              patientId: user.patientId!,
+              metricName: m.name,
+              value: m.value,
+              unit: m.unit,
+              status: m.status === 'HIGH' || m.status === 'ALERT' ? 'ALERT' : m.status === 'LOW' || m.status === 'ATTENTION' ? 'ATTENTION' : 'NORMAL',
+              referenceRange: m.referenceRange,
+              explanation: m.explanation || '',
+            })),
+          },
+          recommendations: {
+            create: aiResult.recommendations.map((r) => {
+              if (typeof r === 'object' && r !== null) {
+                return {
+                  category: r.category || 'LIFESTYLE',
+                  title: r.title || 'Recommendation',
+                  description: r.description || '',
+                };
+              }
               return {
-                category: r.category || 'LIFESTYLE',
-                title: r.title || 'Recommendation',
-                description: r.description || '',
+                category: 'LIFESTYLE',
+                title: 'Health Tip',
+                description: String(r),
               };
-            }
-            return {
-              category: 'LIFESTYLE',
-              title: 'Health Tip',
-              description: String(r),
-            };
-          }),
+            }),
+          },
         },
-      },
-    });
+      });
+
+      finalReportId = report.id;
+      finalReportCreatedAt = report.createdAt;
+      dbSuccess = true;
+    } catch (dbErr) {
+      console.warn('[Offline Mode]: Database connection failed. Running in static offline mode with AI extraction.', dbErr);
+    }
 
     // Format Response Payload for immediate client rendering
     const responsePayload = {
-      reportId: report.id,
+      reportId: finalReportId,
       summary: aiResult.summary,
       isMedicalReport: true,
       isBlurry: false,
       qualityErrorMsg: '',
-      reportDate: report.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      patientName: user.name,
-      labName: report.labName || 'Quest Diagnostics Clinical Lab',
-      reportCategory: report.reportCategory || 'Blood & Metabolic Panel',
+      reportDate: finalReportCreatedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      patientName: finalPatientName,
+      labName: 'Quest Diagnostics Clinical Lab',
+      reportCategory: 'Blood & Metabolic Panel',
       normalParameters: aiResult.metrics
         .filter((m) => m.status === 'NORMAL')
         .map((m, idx) => ({
@@ -232,7 +247,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      reportId: report.id,
+      reportId: finalReportId,
+      offline: !dbSuccess,
       data: responsePayload,
     });
   } catch (error: any) {
