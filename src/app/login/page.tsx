@@ -31,6 +31,21 @@ function LoginContent() {
     const userEmail = email || (role === 'DOCTOR' ? 'dr.sarah@medivault.clinic' : 'alex.morgan@medivault.io');
     const user = await loginWithMockOrFirebase(userEmail, role);
 
+    try {
+      await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: user.email,
+          role: user.role,
+          name: user.name,
+          patientId: user.patientId,
+        }),
+      });
+    } catch (err) {
+      console.error('[Session Sync Error]:', err);
+    }
+
     setTimeout(() => {
       setIsLoading(false);
       if (user.role === 'DOCTOR') {
@@ -45,6 +60,21 @@ function LoginContent() {
     setIsLoading(true);
     const userEmail = role === 'DOCTOR' ? 'dr.google@medivault.clinic' : 'alex.google@medivault.io';
     const user = await loginWithMockOrFirebase(userEmail, role);
+
+    try {
+      await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: user.email,
+          role: user.role,
+          name: user.name,
+          patientId: user.patientId,
+        }),
+      });
+    } catch (err) {
+      console.error('[Session Sync Error]:', err);
+    }
 
     setTimeout(() => {
       setIsLoading(false);

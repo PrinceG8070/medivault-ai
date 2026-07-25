@@ -32,6 +32,21 @@ function SignupContent() {
     const userEmail = email || (role === 'DOCTOR' ? 'dr.sarah@medivault.clinic' : 'alex.morgan@medivault.io');
     const user = await loginWithMockOrFirebase(userEmail, role);
 
+    try {
+      await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: user.email,
+          role: user.role,
+          name: name || user.name,
+          patientId: user.patientId,
+        }),
+      });
+    } catch (err) {
+      console.error('[Session Sync Error]:', err);
+    }
+
     setTimeout(() => {
       setIsLoading(false);
       if (user.role === 'DOCTOR') {

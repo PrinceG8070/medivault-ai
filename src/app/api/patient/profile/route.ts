@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { db, logAuditTrail } from '@/lib/db';
 
 export async function GET(req: Request) {
@@ -7,6 +8,23 @@ export async function GET(req: Request) {
   const patientId = searchParams.get('patientId');
 
   try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get('medivault_session')?.value;
+    if (!sessionCookie) {
+      return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+    }
+    const session = JSON.parse(sessionCookie);
+
+    // Authorization Check:
+    // If the requester is a patient, they can only view/query their own profile (matching email or patientId)
+    if (session.role === 'PATIENT') {
+      const matchEmail = email && session.email === email;
+      const matchPatientId = patientId && session.patientId === patientId;
+      if (!matchEmail && !matchPatientId) {
+        return NextResponse.json({ error: 'Forbidden: You cannot access other patient profiles.' }, { status: 403 });
+      }
+    }
+
     if (!email && !patientId) {
       return NextResponse.json(
         { success: false, error: 'Either email or patientId is required' },
@@ -77,6 +95,18 @@ export async function POST(req: Request) {
     conditions,
     emergencyContact
   } = body;
+
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get('medivault_session')?.value;
+  if (!sessionCookie) {
+    return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+  }
+  const session = JSON.parse(sessionCookie);
+
+  // Patients can only update their own profile!
+  if (session.role === 'PATIENT' && session.email !== email) {
+    return NextResponse.json({ error: 'Forbidden: You cannot modify other patient profiles.' }, { status: 403 });
+  }
 
   if (!email) {
     return NextResponse.json(

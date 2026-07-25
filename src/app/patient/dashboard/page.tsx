@@ -27,14 +27,25 @@ export default function PatientDashboard() {
 
   useEffect(() => {
     const initProfileAndReports = async () => {
-      // 1. Load user profile locally first for speed
-      const savedLocalProfile = localStorage.getItem('medivault_user_profile');
+      // 1. Load user profile from server session
       let activeUser: UserProfile | null = null;
+      try {
+        const sessionRes = await fetch('/api/auth/session');
+        const sessionResult = await sessionRes.json();
+        if (sessionResult.success && sessionResult.user) {
+          activeUser = sessionResult.user;
+        }
+      } catch (err) {
+        console.warn('Failed to load server session, trying local cache.', err);
+      }
 
-      if (savedLocalProfile) {
-        try {
-          activeUser = JSON.parse(savedLocalProfile);
-        } catch (e) {}
+      if (!activeUser) {
+        const savedLocalProfile = localStorage.getItem('medivault_user_profile');
+        if (savedLocalProfile) {
+          try {
+            activeUser = JSON.parse(savedLocalProfile);
+          } catch (e) {}
+        }
       }
       
       if (!activeUser) {
@@ -47,7 +58,10 @@ export default function PatientDashboard() {
           const res = await fetch(`/api/patient/profile?email=${encodeURIComponent(activeUser.email)}`);
           const result = await res.json();
           if (result.success && result.data) {
-            activeUser = result.data;
+            activeUser = {
+              ...activeUser,
+              ...result.data,
+            };
             localStorage.setItem('medivault_user_profile', JSON.stringify(activeUser));
           }
         } catch (dbErr) {
@@ -58,7 +72,8 @@ export default function PatientDashboard() {
       if (activeUser) {
         setUser(activeUser);
         loadUserReports(activeUser);
-        if (!localStorage.getItem('medivault_onboarded')) {
+        // Only show onboarding if the database profile targets are missing
+        if (!activeUser.baselineGlucoseTarget && !activeUser.baselineBPTarget) {
           setShowOnboarding(true);
         }
       } else {

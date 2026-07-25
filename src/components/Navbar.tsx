@@ -23,8 +23,13 @@ export default function Navbar() {
   }, []);
 
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     logoutUser();
+    try {
+      await fetch('/api/auth/session', { method: 'DELETE' });
+    } catch (err) {
+      console.error('[Session Logout Error]:', err);
+    }
     window.location.href = '/login';
   };
 

@@ -1,9 +1,19 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { doctorSearchQuerySchema } from '@/lib/validations';
 import { db, logAuditTrail } from '@/lib/db';
 
 export async function GET(req: Request) {
   try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get('medivault_session')?.value;
+    if (!sessionCookie) {
+      return NextResponse.json({ error: 'Unauthorized: Session cookie missing.' }, { status: 401 });
+    }
+    const session = JSON.parse(sessionCookie);
+    if (session.role !== 'DOCTOR' && session.role !== 'ADMIN') {
+      return NextResponse.json({ error: 'Forbidden: Access denied.' }, { status: 403 });
+    }
     const { searchParams } = new URL(req.url);
     const queryParam = searchParams.get('query') || searchParams.get('patientId') || '';
 

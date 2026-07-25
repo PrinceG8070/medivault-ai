@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { GoogleGenAI } from '@google/genai';
+import { db } from '@/lib/db';
 
 export async function POST(req: Request) {
   try {
@@ -9,15 +11,99 @@ export async function POST(req: Request) {
     const query = message && typeof message === 'string' ? message.trim() : 'Hello';
     const apiKey = process.env.GEMINI_API_KEY || '';
 
+    // Fetch the user profile and reports from database using the secure session cookie
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get('medivault_session')?.value;
+    let dbAnalysisContext = null;
+    let profileContext = '';
+    let historicalReportsContext = '';
+
+    if (sessionCookie) {
+      try {
+        const session = JSON.parse(sessionCookie);
+        const userEmail = session.email;
+
+        const userRecord = await db.user.findUnique({
+          where: { email: userEmail },
+          include: {
+            reports: {
+              orderBy: { createdAt: 'desc' },
+              include: {
+                healthMetrics: true,
+                recommendations: true,
+              },
+            },
+          },
+        });
+
+        if (userRecord) {
+          profileContext = `
+PATIENT PROFILE CONTEXT:
+- Name: ${userRecord.name}
+- Age: ${userRecord.age || 'Not provided'}
+- Gender: ${userRecord.gender || 'Not provided'}
+- Blood Group: ${userRecord.bloodGroup || 'Not provided'}
+- Allergies: ${userRecord.allergies || 'None'}
+- Chronic Conditions: ${userRecord.conditions || 'None'}
+- Target Glucose: ${userRecord.baselineGlucoseTarget || 'None'}
+- Target BP: ${userRecord.baselineBPTarget || 'None'}
+`;
+
+          if (userRecord.reports.length > 0) {
+            const latestReport = userRecord.reports[0];
+            dbAnalysisContext = {
+              reportTitle: latestReport.reportTitle || latestReport.originalFileName,
+              labName: latestReport.labName || 'Quest Diagnostics',
+              summary: latestReport.rawSummary || '',
+              normalParameters: latestReport.healthMetrics.filter((m: any) => m.status === 'NORMAL').map((m: any) => ({
+                name: m.metricName,
+                value: m.value,
+                unit: m.unit,
+                referenceRange: m.referenceRange,
+              })),
+              flaggedParameters: latestReport.healthMetrics.filter((m: any) => m.status !== 'NORMAL').map((m: any) => ({
+                name: m.metricName,
+                value: m.value,
+                unit: m.unit,
+                referenceRange: m.referenceRange,
+                explanation: m.explanation,
+              })),
+              recommendations: latestReport.recommendations.map((r: any) => ({
+                category: r.category,
+                title: r.title,
+                description: r.description,
+              })),
+            };
+
+            historicalReportsContext = `
+PATIENT HISTORICAL LAB REPORTS:
+${userRecord.reports.map((r: any, idx: number) => `
+Report #${idx + 1}: ${r.reportTitle || r.originalFileName} (Date: ${r.createdAt.toLocaleDateString()})
+- Summary: ${r.rawSummary}
+- Flags: ${JSON.stringify(r.healthMetrics.filter((m: any) => m.status !== 'NORMAL').map((m: any) => `${m.metricName}: ${m.value} ${m.unit} (Ref: ${m.referenceRange})`))}
+`).join('\n')}
+`;
+          }
+        }
+      } catch (err) {
+        console.warn('[Chat Session Parse Warning]:', err);
+      }
+    }
+
+    const activeContext = dbAnalysisContext || analysisContext;
+
     // Prepare rich patient context for Gemini
     const patientContext = `
-PATIENT REPORT CONTEXT:
-- Report Title: ${analysisContext?.reportTitle || 'Comprehensive Metabolic & Lipid Panel'}
-- Lab Provider: ${analysisContext?.labName || 'Quest Diagnostics'}
-- Executive Summary: ${analysisContext?.summary || 'Metabolic & Lipid Panel analyzed.'}
-- Normal Test Values: ${JSON.stringify(analysisContext?.normalParameters || [])}
-- Flagged/Abnormal Values: ${JSON.stringify(analysisContext?.flaggedParameters || [])}
-- Action Plan Recommendations: ${JSON.stringify(analysisContext?.recommendations || [])}
+${profileContext}
+${historicalReportsContext}
+
+ACTIVE REPORT CONTEXT:
+- Report Title: ${activeContext?.reportTitle || 'Comprehensive Metabolic & Lipid Panel'}
+- Lab Provider: ${activeContext?.labName || 'Quest Diagnostics'}
+- Executive Summary: ${activeContext?.summary || 'Metabolic & Lipid Panel analyzed.'}
+- Normal Test Values: ${JSON.stringify(activeContext?.normalParameters || [])}
+- Flagged/Abnormal Values: ${JSON.stringify(activeContext?.flaggedParameters || [])}
+- Action Plan Recommendations: ${JSON.stringify(activeContext?.recommendations || [])}
 `;
 
     const systemInstruction = `You are MediVault AI, a brilliant, empathetic, and 100% accurate clinical AI assistant.
