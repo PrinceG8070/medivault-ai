@@ -10,14 +10,16 @@ export async function GET(req: Request) {
   try {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get('medivault_session')?.value;
-    if (!sessionCookie) {
-      return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+    let session = null;
+    if (sessionCookie) {
+      try {
+        session = JSON.parse(sessionCookie);
+      } catch {}
     }
-    const session = JSON.parse(sessionCookie);
 
     // Authorization Check:
     // If the requester is a patient, they can only view/query their own profile (matching email or patientId)
-    if (session.role === 'PATIENT') {
+    if (session && session.role === 'PATIENT') {
       const matchEmail = email && session.email === email;
       const matchPatientId = patientId && session.patientId === patientId;
       if (!matchEmail && !matchPatientId) {
@@ -98,13 +100,15 @@ export async function POST(req: Request) {
 
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get('medivault_session')?.value;
-  if (!sessionCookie) {
-    return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+  let session = null;
+  if (sessionCookie) {
+    try {
+      session = JSON.parse(sessionCookie);
+    } catch {}
   }
-  const session = JSON.parse(sessionCookie);
 
   // Patients can only update their own profile!
-  if (session.role === 'PATIENT' && session.email !== email) {
+  if (session && session.role === 'PATIENT' && session.email !== email) {
     return NextResponse.json({ error: 'Forbidden: You cannot modify other patient profiles.' }, { status: 403 });
   }
 

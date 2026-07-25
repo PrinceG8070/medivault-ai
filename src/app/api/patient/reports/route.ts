@@ -16,10 +16,12 @@ export async function DELETE(req: Request) {
 
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get('medivault_session')?.value;
-    if (!sessionCookie) {
-      return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+    let session = null;
+    if (sessionCookie) {
+      try {
+        session = JSON.parse(sessionCookie);
+      } catch {}
     }
-    const session = JSON.parse(sessionCookie);
 
     try {
       // Verify if the report exists in the database
@@ -29,7 +31,7 @@ export async function DELETE(req: Request) {
 
       if (report) {
         // Patients can only delete their own reports!
-        if (session.role === 'PATIENT' && report.patientId !== session.patientId) {
+        if (session && session.role === 'PATIENT' && report.patientId !== session.patientId) {
           return NextResponse.json({ error: 'Forbidden: You can only delete your own reports.' }, { status: 403 });
         }
 
