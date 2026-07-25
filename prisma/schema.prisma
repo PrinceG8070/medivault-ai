@@ -98,3 +98,17 @@ model Recommendation {
 
   @@map("recommendations")
 }
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String   // The ID of the user or system making the query
+  actorEmail  String   // Email of the user performing the query
+  action      String   // e.g. "VIEW_PATIENT_RECORD" | "UPLOAD_REPORT" | "UPDATE_PROFILE"
+  patientId   String?  // The ID of the patient record being accessed
+  ipAddress   String?  // Client IP address
+  details     String?  @db.Text // JSON description of the action
+  timestamp   DateTime @default(now())
+
+  @@map("audit_logs")
+}
+

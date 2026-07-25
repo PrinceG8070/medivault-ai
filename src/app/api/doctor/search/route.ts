@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { doctorSearchQuerySchema } from '@/lib/validations';
-import { db } from '@/lib/db';
+import { db, logAuditTrail } from '@/lib/db';
 
 export async function GET(req: Request) {
   try {
@@ -91,6 +91,17 @@ export async function GET(req: Request) {
         timeline,
       };
 
+      // Log HIPAA audit trail
+      const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+      await logAuditTrail(
+        'usr_doctor_portal',
+        'doctor@medivault.io',
+        'VIEW_PATIENT_RECORD',
+        patientRecord.patientId,
+        ip,
+        { query: searchQuery, patientName: patientRecord.name }
+      );
+
       return NextResponse.json({
         success: true,
         accessGranted: true,
@@ -138,6 +149,17 @@ export async function GET(req: Request) {
           },
         ],
       };
+
+      // Log HIPAA audit trail
+      const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+      await logAuditTrail(
+        'usr_doctor_portal',
+        'doctor@medivault.io',
+        'VIEW_PATIENT_RECORD',
+        'MV-8942-X7',
+        ip,
+        { query: searchQuery, patientName: 'Alex Morgan', fallbackMode: true }
+      );
 
       return NextResponse.json({
         success: true,

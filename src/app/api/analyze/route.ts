@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { analyzeRequestSchema } from '@/lib/validations';
 import { analyzeMedicalDocumentWithGemini } from '@/lib/gemini';
-import { db } from '@/lib/db';
+import { db, logAuditTrail } from '@/lib/db';
 
 const multipartSchema = z.object({
   patientId: z.string().min(1, 'Patient ID is required'),
@@ -244,6 +244,17 @@ export async function POST(req: Request) {
         };
       }),
     };
+
+    // Log HIPAA audit trail
+    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    await logAuditTrail(
+      patientId || 'usr_patient_portal',
+      `patient_${patientId}@medivault.io`,
+      'UPLOAD_REPORT',
+      patientId,
+      ip,
+      { fileName, fileType, offline: !dbSuccess }
+    );
 
     return NextResponse.json({
       success: true,

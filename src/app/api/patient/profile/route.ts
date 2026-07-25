@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { db, logAuditTrail } from '@/lib/db';
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -125,12 +125,35 @@ export async function POST(req: Request) {
       }
     });
 
+    // Log HIPAA audit trail
+    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    await logAuditTrail(
+      user.id,
+      email,
+      'UPDATE_PROFILE',
+      activePatientId,
+      ip,
+      { role }
+    );
+
     return NextResponse.json({
       success: true,
       data: user
     });
   } catch (error: any) {
     console.warn('[Offline Mode]: Database saving failed. Storing in client offline mode success.', error);
+    
+    // Log HIPAA audit trail even in offline fallback mode
+    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    await logAuditTrail(
+      'usr_guest',
+      email,
+      'UPDATE_PROFILE',
+      activePatientId,
+      ip,
+      { role, offline: true }
+    );
+
     return NextResponse.json({
       success: true,
       offline: true,

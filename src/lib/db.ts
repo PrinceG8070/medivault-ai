@@ -17,3 +17,27 @@ export const db =
   });
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db;
+
+export async function logAuditTrail(
+  actorId: string,
+  actorEmail: string,
+  action: string,
+  patientId?: string | null,
+  ipAddress?: string | null,
+  details?: Record<string, any> | null
+) {
+  try {
+    await db.auditLog.create({
+      data: {
+        actorId,
+        actorEmail,
+        action,
+        patientId,
+        ipAddress,
+        details: details ? JSON.stringify(details) : null,
+      },
+    });
+  } catch (err) {
+    console.error('[Audit Logging Failed]:', err);
+  }
+}
