@@ -31,7 +31,7 @@ RULES FOR YOUR RESPONSES:
 5. Never return static or templated text. Generate every single word dynamically!`;
 
     // 1. Try GoogleGenAI SDK
-    if (apiKey) {
+    if (apiKey && !apiKey.startsWith('AQ.') && !apiKey.includes('your-gemini-api-key')) {
       try {
         const ai = new GoogleGenAI({ apiKey });
         const response = await ai.models.generateContent({
