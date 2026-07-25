@@ -1,18 +1,34 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import { Search, Stethoscope, Download, Printer, Calendar } from 'lucide-react';
 
 function DoctorPortalContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const initialPatientId = searchParams.get('patientId') || 'MV-8942-X7';
 
   const [searchInput, setSearchInput] = useState(initialPatientId);
   const [isSearching, setIsSearching] = useState(false);
   const [patientData, setPatientData] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
+
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const res = await fetch('/api/auth/session');
+        const result = await res.json();
+        if (!result.success || !result.user || (result.user.role !== 'DOCTOR' && result.user.role !== 'ADMIN')) {
+          router.push('/login');
+        }
+      } catch {
+        router.push('/login');
+      }
+    };
+    checkSession();
+  }, [router]);
 
   const fetchPatientData = async (query: string) => {
     setIsSearching(true);

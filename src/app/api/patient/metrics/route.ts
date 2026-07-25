@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { patientMetricsQuerySchema } from '@/lib/validations';
 import { db } from '@/lib/db';
 
 export async function GET(req: Request) {
   try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get('medivault_session')?.value;
+    if (!sessionCookie) {
+      return NextResponse.json({ error: 'Unauthorized: Session missing.' }, { status: 401 });
+    }
+    const session = JSON.parse(sessionCookie);
+
     const { searchParams } = new URL(req.url);
     const patientIdParam = searchParams.get('patientId') || '';
 
@@ -22,6 +30,12 @@ export async function GET(req: Request) {
     }
 
     const patientId = parseResult.data.patientId;
+
+    // Authorization Check:
+    // If the requester is a patient, they can only query their own patientId metrics!
+    if (session.role === 'PATIENT' && session.patientId !== patientId) {
+      return NextResponse.json({ error: 'Forbidden: You cannot access metrics for other patients.' }, { status: 403 });
+    }
     let aggregatedTrends: any[] = [];
     let isMockFallback = false;
 

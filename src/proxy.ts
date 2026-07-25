@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const sessionCookie = request.cookies.get('medivault_session')?.value;
   const { pathname } = request.nextUrl;
 
@@ -46,8 +46,8 @@ export function middleware(request: NextRequest) {
     if (pathname.startsWith('/api/patient') && role !== 'PATIENT' && role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden: Access denied' }, { status: 403 });
     }
-  } catch (err) {
-    // If cookie corruption occurs, clear it and redirect to login
+  } catch {
+    // If cookie corruption occurs, redirect to login
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Unauthorized: Invalid session' }, { status: 401 });
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import UnifiedVitalsTracker from '@/components/UnifiedVitalsTracker';
 import ReportUploadZone from '@/components/ReportUploadZone';
@@ -14,6 +15,7 @@ import { getStoredUser } from '@/lib/firebase';
 import { FileText, Download, Sparkles, ShieldCheck, Heart, User, Phone, Plus } from 'lucide-react';
 
 export default function PatientDashboard() {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -92,15 +94,7 @@ export default function PatientDashboard() {
           setShowOnboarding(true);
         }
       } else {
-        const defaultUser: UserProfile = {
-          id: 'usr_guest',
-          email: 'patient@medivault.io',
-          name: 'New Patient',
-          role: 'PATIENT',
-          patientId: 'MV-8942-X7',
-        };
-        setUser(defaultUser);
-        setShowOnboarding(true);
+        router.push('/login');
       }
     };
 
