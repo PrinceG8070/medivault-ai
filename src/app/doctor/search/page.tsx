@@ -3,14 +3,13 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { Search, Stethoscope, FileText, Download, Printer, Calendar } from 'lucide-react';
+import { Search, Stethoscope, Download, Printer, Calendar } from 'lucide-react';
 
 function DoctorPortalContent() {
   const searchParams = useSearchParams();
   const initialPatientId = searchParams.get('patientId') || 'MV-8942-X7';
 
   const [searchInput, setSearchInput] = useState(initialPatientId);
-  const [activePatientId, setActivePatientId] = useState(initialPatientId);
   const [isSearching, setIsSearching] = useState(false);
   const [patientData, setPatientData] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -23,12 +22,11 @@ function DoctorPortalContent() {
       const result = await res.json();
       if (result.success && result.data) {
         setPatientData(result.data);
-        setActivePatientId(query);
       } else {
         setPatientData(null);
         setErrorMsg(result.error || 'No patient record found.');
       }
-    } catch (err: any) {
+    } catch {
       setPatientData(null);
       setErrorMsg('Failed to query clinical vault API.');
     } finally {

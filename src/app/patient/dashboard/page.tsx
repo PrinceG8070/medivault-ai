@@ -25,6 +25,21 @@ export default function PatientDashboard() {
 
   const uploadSectionRef = useRef<HTMLDivElement>(null);
 
+  const loadUserReports = (usr: UserProfile) => {
+    const storageKey = `medivault_patient_reports_${usr.email || usr.id || 'default'}`;
+    const savedReports = localStorage.getItem(storageKey);
+    if (savedReports) {
+      try {
+        const parsedReports: AiAnalysisResult[] = JSON.parse(savedReports);
+        if (Array.isArray(parsedReports) && parsedReports.length > 0) {
+          setReportsList(parsedReports);
+          setActiveReportId('overall');
+          setUploadedFileNames(parsedReports.map((r) => r.reportTitle));
+        }
+      } catch (e) {}
+    }
+  };
+
   useEffect(() => {
     const initProfileAndReports = async () => {
       // 1. Load user profile from server session
@@ -92,20 +107,7 @@ export default function PatientDashboard() {
     initProfileAndReports();
   }, []);
 
-  const loadUserReports = (usr: UserProfile) => {
-    const storageKey = `medivault_patient_reports_${usr.email || usr.id || 'default'}`;
-    const savedReports = localStorage.getItem(storageKey);
-    if (savedReports) {
-      try {
-        const parsedReports: AiAnalysisResult[] = JSON.parse(savedReports);
-        if (Array.isArray(parsedReports) && parsedReports.length > 0) {
-          setReportsList(parsedReports);
-          setActiveReportId('overall');
-          setUploadedFileNames(parsedReports.map((r) => r.reportTitle));
-        }
-      } catch (e) {}
-    }
-  };
+
 
   const handleOnboardingComplete = (updatedUser: UserProfile) => {
     setUser(updatedUser);
